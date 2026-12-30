@@ -1,0 +1,49 @@
+name: Build VERT static
+
+on:
+  push:
+    branches: [vert-build]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout VERT upstream
+        uses: actions/checkout@v4
+        with:
+          repository: VERT-sh/VERT
+          ref: main
+          path: vert
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        working-directory: vert
+        run: bun install
+
+      - name: Build
+        working-directory: vert
+        env:
+          PUB_ENV: production
+          PUB_HOSTNAME: testa.liveme.page
+          PUB_DISABLE_FAILURE_BLOCKS: "false"
+        run: bun run build
+
+      - name: Zip static output
+        run: |
+          ls vert/build | head
+          du -sh vert/build
+          cd vert/build && zip -r ../../vert-static.zip . && cd ../..
+          ls -lh vert-static.zip
+
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete vert-static --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create vert-static vert-static.zip --repo "$GITHUB_REPOSITORY" --title "VERT static build" --notes "Static build of VERT-sh/VERT main for testa.liveme.page"
